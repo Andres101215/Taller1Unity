@@ -680,33 +680,80 @@ public static class TallerFinalSceneBuilder
 
     // ------------------------------------------------------------------ player
 
-    static GameObject PlacePlayer()
+    /// <summary>
+    /// Finds one of the markers the scene carries ("Entrada", "Salida"): the
+    /// props that mark the door and the exit of the maze.
+    /// </summary>
+    static bool TryFindMarker(string name, out Vector3 position)
     {
-        GameObject existing = GameObject.Find("Player");
-        if (existing != null)
+        position = Vector3.zero;
+
+        foreach (Transform transform in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
         {
-            Debug.Log("[Taller Final] Ya habia un 'Player' en la escena: se reutiliza.");
-            return existing;
+            if (transform.name != name)
+            {
+                continue;
+            }
+
+            position = transform.position;
+            return true;
         }
 
-        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
-        if (prefab == null)
+        return false;
+    }
+
+    static GameObject PlacePlayer()
+    {
+        GameObject player = GameObject.Find("Player");
+
+        if (player == null)
         {
-            Debug.LogError("[Taller Final] No existe el prefab " + PlayerPrefabPath);
-            return null;
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogError("[Taller Final] No existe el prefab " + PlayerPrefabPath);
+                return null;
+            }
+
+            player = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            player.name = "Player";
+            Undo.RegisterCreatedObjectUndo(player, "Crear Player");
+        }
+        else
+        {
+            // An existing player is reused but always moved back to the
+            // entrance: running the menu again has to fix the spawn, not
+            // leave it wherever the last run left it.
+            Debug.Log("[Taller Final] Ya habia un 'Player' en la escena: se reutiliza y se recoloca en la entrada.");
         }
 
         List<Spot> spots = FindFreeSpots(null, RequiredClearance);
 
+        Log.AppendLine("== Jugador ==");
         Spot spawn = null;
 
-        // The entrance is where the free space touches the border of the maze.
-        foreach (Spot spot in spots)
+        // The scene carries an "Entrada" marker: that is the door of the maze,
+        // and it is what the player recognises as the start. The spawn goes
+        // on the walkable ground closest to it.
+        Vector3 entrance;
+        if (TryFindMarker("Entrada", out entrance))
         {
-            if (spawn == null || spot.edgeDistance < spawn.edgeDistance)
+            Log.AppendLine("  marcador 'Entrada' en " + entrance.ToString("0.0"));
+
+            foreach (Spot spot in spots)
             {
-                spawn = spot;
+                if (spawn == null || Vector3.Distance(spot.position, entrance) < Vector3.Distance(spawn.position, entrance))
+                {
+                    spawn = spot;
+                }
             }
+        }
+
+        if (spawn == null && spots.Count > 0)
+        {
+            // No marker: fall back to the roomiest spot of the maze.
+            spawn = spots.OrderByDescending(s => s.clearance).First();
+            Log.AppendLine("  sin marcador 'Entrada': se usa el punto con mas holgura.");
         }
 
         if (spawn == null)
@@ -714,14 +761,9 @@ public static class TallerFinalSceneBuilder
             Debug.LogWarning("[Taller Final] No se encontro un punto libre para el jugador: se usa el centro del laberinto.");
         }
 
-        GameObject player = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-        player.name = "Player";
-        Undo.RegisterCreatedObjectUndo(player, "Crear Player");
-
         if (spawn != null)
         {
             player.transform.position = spawn.position + Vector3.up * 0.05f;
-            Log.AppendLine("== Jugador ==");
             Log.AppendLine("  spawn: " + player.transform.position.ToString("0.00") +
                            " | holgura " + spawn.clearance.ToString("0.00") + " u");
         }
@@ -729,7 +771,147 @@ public static class TallerFinalSceneBuilder
         player.transform.localScale = Vector3.one;
         player.tag = "Jugador";
 
+        // The instance can keep an old override for the model position even
+        // after the prefab was rebuilt, so the feet are aligned here too.
+        // The move is relative: running the menu twice must not sink the
+        // character a little more each time.
+        Transform model = player.transform.Find("Model");
+        if (model != null)
+        {
+            Renderer renderer = model.GetComponentInChildren<Renderer>();
+            if (renderer != null)
+            {
+                Bounds bounds = renderer.bounds;
+                float lowest = bounds.min.y - player.transform.position.y;
+                model.localPosition = model.localPosition + new Vector3(0f, -lowest, 0f);
+            }
+        }
+
+        ReportPlayer(player);
+        CaptureGameplayView(player);
+
         return player;
+    }
+
+    /// <summary>
+    /// Prints where every piece of the player actually is: the capsule, the
+    /// visual model and the floor underneath. A character that shows half
+    /// buried is always a mismatch between these three numbers.
+    /// </summary>
+    static void ReportPlayer(GameObject player)
+    {
+        if (player == null)
+        {
+            return;
+        }
+
+        Log.AppendLine("  posicion del Player: " + player.transform.position.ToString("0.00"));
+
+        CharacterController capsule = player.GetComponent<CharacterController>();
+        if (capsule != null)
+        {
+            Bounds bounds = capsule.bounds;
+            Log.AppendLine("  capsula: de y=" + bounds.min.y.ToString("0.00") +
+                           " a y=" + bounds.max.y.ToString("0.00") +
+                           " (alto " + bounds.size.y.ToString("0.00") + ")");
+        }
+
+        Transform model = player.transform.Find("Model");
+        if (model != null)
+        {
+            Renderer renderer = model.GetComponentInChildren<Renderer>();
+            if (renderer != null)
+            {
+                Bounds bounds = renderer.bounds;
+                Log.AppendLine("  modelo: de y=" + bounds.min.y.ToString("0.00") +
+                               " a y=" + bounds.max.y.ToString("0.00") +
+                               " (alto " + bounds.size.y.ToString("0.00") + ")");
+            }
+            else
+            {
+                Log.AppendLine("  modelo: sin renderer");
+            }
+        }
+        else
+        {
+            Log.AppendLine("  modelo: no existe el hijo 'Model'");
+        }
+
+        if (Physics.Raycast(player.transform.position + Vector3.up * 5f, Vector3.down,
+                out RaycastHit hit, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            Log.AppendLine("  suelo bajo el jugador: y=" + hit.point.y.ToString("0.00") +
+                           " ('" + hit.collider.name + "')");
+        }
+        else
+        {
+            Log.AppendLine("  suelo bajo el jugador: NO SE ENCONTRA NINGUNO");
+        }
+
+        // The terrain around the spawn: if the ground next to the player is
+        // higher than the ground under it, the camera ends up looking at the
+        // terrain instead of at the character.
+        Vector3 p = player.transform.position;
+        string[] labels = { "adelante", "atras", "izquierda", "derecha" };
+        Vector3[] offsets =
+        {
+            new Vector3(0f, 0f, 3f),
+            new Vector3(0f, 0f, -3f),
+            new Vector3(-3f, 0f, 0f),
+            new Vector3(3f, 0f, 0f)
+        };
+
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            Vector3 origin = p + offsets[i] + Vector3.up * 20f;
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit probe, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                Log.AppendLine("  terreno " + labels[i] + ": y=" + probe.point.y.ToString("0.00") +
+                               " ('" + probe.collider.name + "')");
+            }
+            else
+            {
+                Log.AppendLine("  terreno " + labels[i] + ": sin suelo");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Renders the gameplay view to a PNG so the result can be inspected
+    /// without opening the Editor. The camera is placed where CameraOrbit
+    /// would put it, because in edit mode the script does not run.
+    /// </summary>
+    static void CaptureGameplayView(GameObject player)
+    {
+        Camera camera = Camera.main;
+        if (camera == null || player == null)
+        {
+            return;
+        }
+
+        Vector3 target = player.transform.position + Vector3.up * 1.4f;
+        camera.transform.position = player.transform.position + new Vector3(0f, 2.5f, -5f);
+        camera.transform.LookAt(target);
+
+        RenderTexture renderTexture = new RenderTexture(1280, 720, 24);
+        camera.targetTexture = renderTexture;
+        camera.Render();
+
+        RenderTexture previous = RenderTexture.active;
+        RenderTexture.active = renderTexture;
+        Texture2D image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0f, 0f, 1280f, 720f), 0, 0);
+        image.Apply();
+
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taller1-verificacion.png");
+        System.IO.File.WriteAllBytes(path, image.EncodeToPNG());
+
+        RenderTexture.active = previous;
+        camera.targetTexture = null;
+        UnityEngine.Object.DestroyImmediate(renderTexture);
+        UnityEngine.Object.DestroyImmediate(image);
+
+        Log.AppendLine("  captura de la vista de juego: " + path);
     }
 
     static void WireCamera(GameObject player)
@@ -877,12 +1059,68 @@ public static class TallerFinalSceneBuilder
 
     static GameObject CreatePortal(MazeScale scale)
     {
-        GameObject existing = GameObject.Find("Portal");
-        if (existing != null)
+        GameObject portal = GameObject.Find("Portal");
+
+        if (portal == null)
         {
-            Debug.Log("[Taller Final] Ya habia un 'Portal' en la escena: se reutiliza.");
-            return existing;
+            portal = new GameObject("Portal");
+            Undo.RegisterCreatedObjectUndo(portal, "Crear portal");
+
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            body.name = "PortalMesh";
+            body.transform.SetParent(portal.transform, false);
+            body.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+            body.transform.localScale = new Vector3(1.2f, 1.25f, 1.2f);
+            UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
+
+            Material locked = AssetDatabase.LoadAssetAtPath<Material>(PortalLockedMaterialPath);
+            Material active = AssetDatabase.LoadAssetAtPath<Material>(PortalActiveMaterialPath);
+
+            if (locked != null)
+            {
+                body.GetComponent<Renderer>().sharedMaterial = locked;
+            }
+            else
+            {
+                Debug.LogWarning("[Taller Final] No existe " + PortalLockedMaterialPath);
+            }
+
+            Light light = new GameObject("PortalLight").AddComponent<Light>();
+            light.transform.SetParent(portal.transform, false);
+            light.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            light.type = LightType.Point;
+            light.intensity = 3f;
+            light.range = 8f;
+            light.enabled = false;
+
+            SphereCollider trigger = portal.AddComponent<SphereCollider>();
+            trigger.isTrigger = true;
+            trigger.center = new Vector3(0f, 1.25f, 0f);
+            trigger.radius = 1f;
+
+            GoalZone goal = portal.AddComponent<GoalZone>();
+            goal.portalRenderer = body.GetComponent<Renderer>();
+            goal.lockedMaterial = locked;
+            goal.activeMaterial = active;
+            goal.activeLight = light;
         }
+        else
+        {
+            // An existing portal is reused but moved back to the exit.
+            Debug.Log("[Taller Final] Ya habia un 'Portal' en la escena: se reutiliza y se recoloca en la salida.");
+        }
+
+        Material lockedMaterial = AssetDatabase.LoadAssetAtPath<Material>(PortalLockedMaterialPath);
+        Material activeMaterial = AssetDatabase.LoadAssetAtPath<Material>(PortalActiveMaterialPath);
+
+        GoalZone existingGoal = portal.GetComponent<GoalZone>();
+        if (existingGoal != null)
+        {
+            existingGoal.lockedMaterial = lockedMaterial;
+            existingGoal.activeMaterial = activeMaterial;
+        }
+
+        portal.tag = "Meta";
 
         List<Spot> spots = FindFreeSpots(scale, RequiredClearance);
         if (spots.Count == 0)
@@ -895,50 +1133,33 @@ public static class TallerFinalSceneBuilder
             ? GameObject.Find("Player").transform.position
             : Vector3.zero;
 
-        Spot spot = spots.OrderByDescending(s => Vector3.Distance(s.position, playerPosition)).First();
-
-        GameObject portal = new GameObject("Portal");
-        Undo.RegisterCreatedObjectUndo(portal, "Crear portal");
-
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        body.name = "PortalMesh";
-        body.transform.SetParent(portal.transform, false);
-        body.transform.localPosition = new Vector3(0f, 1.25f, 0f);
-        body.transform.localScale = new Vector3(1.2f, 1.25f, 1.2f);
-        UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
-
-        Material locked = AssetDatabase.LoadAssetAtPath<Material>(PortalLockedMaterialPath);
-        Material active = AssetDatabase.LoadAssetAtPath<Material>(PortalActiveMaterialPath);
-
-        if (locked != null)
+        // The portal goes to the "Salida" marker: the exit of the maze.
+        Spot spot = null;
+        Vector3 exit;
+        if (TryFindMarker("Salida", out exit))
         {
-            body.GetComponent<Renderer>().sharedMaterial = locked;
-        }
-        else
-        {
-            Debug.LogWarning("[Taller Final] No existe " + PortalLockedMaterialPath);
+            Log.AppendLine("  marcador 'Salida' en " + exit.ToString("0.0"));
+
+            foreach (Spot candidate in spots)
+            {
+                if (spot == null || Vector3.Distance(candidate.position, exit) < Vector3.Distance(spot.position, exit))
+                {
+                    spot = candidate;
+                }
+            }
         }
 
-        Light light = new GameObject("PortalLight").AddComponent<Light>();
-        light.transform.SetParent(portal.transform, false);
-        light.transform.localPosition = new Vector3(0f, 1.6f, 0f);
-        light.type = LightType.Point;
-        light.intensity = 3f;
-        light.range = 8f;
-        light.enabled = false;
+        if (spot == null && spots.Count > 0)
+        {
+            spot = spots.OrderByDescending(s => Vector3.Distance(s.position, playerPosition)).First();
+        }
 
-        SphereCollider trigger = portal.AddComponent<SphereCollider>();
-        trigger.isTrigger = true;
-        trigger.center = new Vector3(0f, 1.25f, 0f);
-        trigger.radius = 1f;
+        if (spot == null)
+        {
+            Debug.LogWarning("[Taller Final] No se encontro un punto libre para el portal.");
+            return null;
+        }
 
-        GoalZone goal = portal.AddComponent<GoalZone>();
-        goal.portalRenderer = body.GetComponent<Renderer>();
-        goal.lockedMaterial = locked;
-        goal.activeMaterial = active;
-        goal.activeLight = light;
-
-        portal.tag = "Meta";
         portal.transform.position = spot.position + Vector3.up * 0.05f;
 
         Log.AppendLine("== Portal ==");

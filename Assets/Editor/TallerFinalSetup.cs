@@ -148,6 +148,30 @@ public static class TallerFinalSetup
                 {
                     animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(ControllerPath);
                 }
+
+                // 6b. The Mixamo export keeps its pivot at the hips: the feet
+                //     sink into the floor and the character shows cut in half.
+                //     Lift the model so its lowest point lands on the root
+                //     origin, which is where the CharacterController capsule
+                //     starts.
+                Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length > 0)
+                {
+                    Bounds bounds = renderers[0].bounds;
+                    for (int i = 1; i < renderers.Length; i++)
+                    {
+                        bounds.Encapsulate(renderers[i].bounds);
+                    }
+
+                    // The move is relative on purpose: an absolute value would
+                    // reset the model every time the prefab is rebuilt, and the
+                    // second run would sink it again.
+                    float lowest = bounds.min.y - root.transform.position.y;
+                    model.localPosition = model.localPosition + new Vector3(0f, -lowest, 0f);
+
+                    Debug.Log("[Taller Final] Modelo '" + model.name + "' elevado " +
+                              (-lowest).ToString("0.00") + " u: el punto mas bajo queda en el suelo.");
+                }
             }
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
