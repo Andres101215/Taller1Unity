@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -18,7 +19,8 @@ using UnityEngine;
 /// </summary>
 public static class TallerFinalSetup
 {
-    const string PrefabPath = "Assets/Prefabs/Player/Player.prefab";
+    // The prefab lives directly in Assets/Prefabs, not in a Player folder.
+    const string PrefabPath = "Assets/Prefabs/Player.prefab";
     const string ModelFolder = "Assets/Models/Player";
     const string AnimatorFolder = "Assets/Animations";
     const string ControllerPath = "Assets/Animations/Player.controller";
@@ -60,6 +62,20 @@ public static class TallerFinalSetup
             int removed = 0;
             removed += RemoveComponent<Rigidbody>(root);
             removed += RemoveComponent<SphereCollider>(root);
+
+            // 3b. The sphere mesh itself. The humanoid is the visual now: a
+            //     sphere and a humanoid in the same place is a ghost.
+            foreach (MeshFilter filter in root.GetComponents<MeshFilter>())
+            {
+                UnityEngine.Object.DestroyImmediate(filter, true);
+                removed++;
+            }
+
+            foreach (MeshRenderer meshRenderer in root.GetComponents<MeshRenderer>())
+            {
+                UnityEngine.Object.DestroyImmediate(meshRenderer, true);
+                removed++;
+            }
 
             // 4. Required components with the right values
             CharacterController controller = root.GetComponent<CharacterController>();
@@ -543,20 +559,51 @@ public static class TallerFinalSetup
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// Finds a clip by name in the animations folder. The names in the team
+    /// contract are the canonical ones, but the Mixamo exports carry other
+    /// names, so a few aliases are accepted.
+    /// </summary>
     static AnimationClip FindClip(string name)
     {
         string[] guids = AssetDatabase.FindAssets("t:AnimationClip", new[] { AnimatorFolder });
-        foreach (string guid in guids)
+        AnimationClip[] clips = guids
+            .Select(guid => AssetDatabase.GUIDToAssetPath(guid))
+            .Select(path => AssetDatabase.LoadAssetAtPath<AnimationClip>(path))
+            .Where(clip => clip != null)
+            .ToArray();
+
+        foreach (string candidate in ClipAliases(name))
         {
-            string path = AssetDatabase.GUIDToAssetPath(guid);
-            AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
-            if (clip != null && clip.name.Equals(name, System.StringComparison.OrdinalIgnoreCase))
+            AnimationClip found = clips.FirstOrDefault(clip =>
+                clip.name.Equals(candidate, System.StringComparison.OrdinalIgnoreCase));
+
+            if (found != null)
             {
-                return clip;
+                return found;
             }
         }
 
         return null;
+    }
+
+    static IEnumerable<string> ClipAliases(string name)
+    {
+        switch (name)
+        {
+            case "Walk":
+                yield return "Walk";
+                yield return "Walking";
+                break;
+            case "Run":
+                yield return "Run";
+                yield return "Fast Run";
+                yield return "Running";
+                break;
+            default:
+                yield return name;
+                break;
+        }
     }
 
     static GameObject FindHumanoidModel()
