@@ -38,8 +38,12 @@ public static class TallerFinalSceneBuilder
     const string PortalLockedMaterialPath = "Assets/Materials/Portal_Sellado.mat";
     const string PortalActiveMaterialPath = "Assets/Materials/Portal_Activo.mat";
 
-    /// <summary>Corridor width the maze is scaled to, in metres.</summary>
-    const float TargetCorridorWidth = 2.6f;
+    /// <summary>
+    /// Corridor width the maze is scaled to, in metres. The plan (section
+    /// 11.3) asks for 3-4 units with the character at scale 1, so the
+    /// CharacterController keeps the standard 1.8 / 0.35 / 0.9.
+    /// </summary>
+    const float TargetCorridorWidth = 3f;
 
     /// <summary>Free radius a spot must have around it to be walkable.</summary>
     const float RequiredClearance = 0.7f;
@@ -532,6 +536,7 @@ public static class TallerFinalSceneBuilder
         public Vector3 position;
         public float clearance;
         public float edgeDistance;
+        public float floorY;
     }
 
     /// <summary>
@@ -540,7 +545,7 @@ public static class TallerFinalSceneBuilder
     /// </summary>
     static List<Spot> FindFreeSpots(MazeScale scale, float clearance)
     {
-        List<Spot> spots = new List<Spot>();
+        List<Spot> all = new List<Spot>();
 
         Physics.SyncTransforms();
 
@@ -560,7 +565,7 @@ public static class TallerFinalSceneBuilder
 
         if (minX > maxX)
         {
-            return spots;
+            return all;
         }
 
         float rayStart = maxY + 10f;
@@ -583,22 +588,53 @@ public static class TallerFinalSceneBuilder
                     continue;
                 }
 
+                // The floor is a block. A wall is thin in one of the horizontal
+                // axes, and standing on top of a wall is not standing on the
+                // floor of the maze.
+                Collider ground = hit.collider;
+                if (ground == null)
+                {
+                    continue;
+                }
+
+                Vector3 groundSize = ground.bounds.size;
+                if (groundSize.x <= 2f || groundSize.z <= 2f)
+                {
+                    continue;
+                }
+
                 float free = MeasureClearance(hit.point, clearance * 3f);
                 if (free < clearance)
                 {
                     continue;
                 }
 
-                spots.Add(new Spot
+                all.Add(new Spot
                 {
                     position = hit.point,
                     clearance = free,
-                    edgeDistance = Mathf.Min(Mathf.Min(x - minX, maxX - x), Mathf.Min(z - minZ, maxZ - z))
+                    edgeDistance = Mathf.Min(Mathf.Min(x - minX, maxX - x), Mathf.Min(z - minZ, maxZ - z)),
+                    floorY = ground.bounds.max.y
                 });
             }
         }
 
-        return spots;
+        // Several blocks can catch the ray (the ground, a rock, a prop). The
+        // floor of the maze is the level that holds the most samples.
+        var levels = all
+            .GroupBy(spot => Mathf.Round(spot.floorY * 2f) / 2f)
+            .OrderByDescending(group => group.Count())
+            .ToList();
+
+        if (levels.Count == 0)
+        {
+            return all;
+        }
+
+        float best = levels[0].Key;
+        Log.AppendLine("  suelo detectado en y = " + best.ToString("0.0") + " (" + levels[0].Count() + " muestras)");
+
+        return all.Where(spot => Mathf.Abs(spot.floorY - best) < 0.6f).ToList();
     }
 
     /// <summary>
@@ -828,8 +864,8 @@ public static class TallerFinalSceneBuilder
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         body.name = "PortalMesh";
         body.transform.SetParent(portal.transform, false);
-        body.transform.localPosition = new Vector3(0f, 1.2f, 0f);
-        body.transform.localScale = new Vector3(1.6f, 0.1f, 1.6f);
+        body.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+        body.transform.localScale = new Vector3(1.2f, 1.25f, 1.2f);
         UnityEngine.Object.DestroyImmediate(body.GetComponent<Collider>());
 
         Material locked = AssetDatabase.LoadAssetAtPath<Material>(PortalLockedMaterialPath);
@@ -854,8 +890,8 @@ public static class TallerFinalSceneBuilder
 
         SphereCollider trigger = portal.AddComponent<SphereCollider>();
         trigger.isTrigger = true;
-        trigger.center = new Vector3(0f, 1.2f, 0f);
-        trigger.radius = 1.6f;
+        trigger.center = new Vector3(0f, 1.25f, 0f);
+        trigger.radius = 1f;
 
         GoalZone goal = portal.AddComponent<GoalZone>();
         goal.portalRenderer = body.GetComponent<Renderer>();
