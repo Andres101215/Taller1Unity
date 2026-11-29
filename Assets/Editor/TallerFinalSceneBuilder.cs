@@ -32,7 +32,6 @@ public static class TallerFinalSceneBuilder
     const string PlayerPrefabPath = "Assets/Prefabs/Player.prefab";
     const string CollectiblePrefabPath = "Assets/Prefabs/Collectibles/collectible.prefab";
     const string UIPrefabPath = "Assets/Prefabs/UI/GameHUD.prefab";
-    const string ControllerPath = "Assets/Animations/Player.controller";
 
     const string SkyboxGuid = "98c4cb4b507bbdb4f9244c568b64dd82";
     const string PortalLockedMaterialPath = "Assets/Materials/Portal_Sellado.mat";
@@ -116,10 +115,9 @@ public static class TallerFinalSceneBuilder
     /// </summary>
     static void PrepareAssets()
     {
-        if (AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(ControllerPath) == null)
-        {
-            TallerFinalSetup.CreateAnimatorController();
-        }
+        // The controller is always regenerated: a leftover one can carry
+        // transitions that Unity ignores.
+        TallerFinalSetup.CreateAnimatorController();
 
         TallerFinalSetup.RebuildPlayerPrefab();
 
@@ -192,14 +190,34 @@ public static class TallerFinalSceneBuilder
     /// </summary>
     static void RemoveLeftovers()
     {
+        // The list is collected first and destroyed afterwards: destroying an
+        // object takes its children with it, and the snapshot still holds
+        // those children, which are dead references by then.
+        List<GameObject> leftovers = new List<GameObject>();
+
         foreach (GameObject go in UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include))
         {
+            if (go == null)
+            {
+                continue;
+            }
+
             if (go.name != "CHR_R_redBetsu")
             {
                 continue;
             }
 
             if (go.transform.parent != null)
+            {
+                continue;
+            }
+
+            leftovers.Add(go);
+        }
+
+        foreach (GameObject go in leftovers)
+        {
+            if (go == null)
             {
                 continue;
             }
@@ -752,10 +770,24 @@ public static class TallerFinalSceneBuilder
             return;
         }
 
-        // Remove any previous run so the script can be executed twice.
+        // Remove any previous run so the script can be executed twice. The
+        // objects are collected first: destroying one takes its children with
+        // it and the snapshot would still hold dead references.
+        List<GameObject> previous = new List<GameObject>();
+
         foreach (GameObject go in UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include))
         {
-            if (go.name.StartsWith("Cristal_"))
+            if (go == null || !go.name.StartsWith("Cristal_"))
+            {
+                continue;
+            }
+
+            previous.Add(go);
+        }
+
+        foreach (GameObject go in previous)
+        {
+            if (go != null)
             {
                 UnityEngine.Object.DestroyImmediate(go);
             }
@@ -773,12 +805,15 @@ public static class TallerFinalSceneBuilder
             : Vector3.zero;
 
         // The portal takes the farthest spot from the player, so the crystals
-        // are spread over what is left.
+        // are spread over what is left. They keep away from the portal and
+        // from the spawn: a crystal inside the portal is a crystal the player
+        // grabs without ever exploring.
         Spot portalSpot = spots.OrderByDescending(s => Vector3.Distance(s.position, playerPosition)).First();
 
         List<Spot> chosen = new List<Spot>();
         List<Spot> pool = spots
-            .Where(s => Vector3.Distance(s.position, portalSpot.position) > 0.5f)
+            .Where(s => Vector3.Distance(s.position, portalSpot.position) > 6f)
+            .Where(s => Vector3.Distance(s.position, playerPosition) > 3f)
             .OrderByDescending(s => Vector3.Distance(s.position, playerPosition))
             .ToList();
 
@@ -832,6 +867,10 @@ public static class TallerFinalSceneBuilder
 
         Log.AppendLine("== Cristales ==");
         Log.AppendLine("  cristales colocados: " + chosen.Count + " / " + CrystalCount);
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            Log.AppendLine("  " + (i + 1).ToString("00") + ": " + chosen[i].position.ToString("0.0"));
+        }
     }
 
     // ------------------------------------------------------------------ portal
@@ -972,14 +1011,15 @@ public static class TallerFinalSceneBuilder
             Debug.LogWarning("[Taller Final] No se encontro el material de skybox (" + SkyboxGuid + ").");
         }
 
-        // Fog: linear, tuned to the size of the maze.
+        // Fog: linear, tuned to the size of the maze. The fog has to start
+        // well inside the maze, otherwise the player never sees it.
         float size = scale.boundsSize.magnitude > 0.01f ? Mathf.Max(scale.boundsSize.x, scale.boundsSize.z) : 40f;
 
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogColor = new Color(0.36f, 0.42f, 0.5f);
-        RenderSettings.fogStartDistance = size * 1.2f;
-        RenderSettings.fogEndDistance = size * 4.5f;
+        RenderSettings.fogStartDistance = size * 0.25f;
+        RenderSettings.fogEndDistance = size * 0.8f;
 
         Log.AppendLine("  niebla: linear de " + RenderSettings.fogStartDistance.ToString("0.0") +
                        " a " + RenderSettings.fogEndDistance.ToString("0.0") + " u");

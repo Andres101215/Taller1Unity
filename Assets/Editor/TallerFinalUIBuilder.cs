@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using TMPro;
@@ -50,10 +51,23 @@ public static class TallerFinalUIBuilder
         GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         instance.name = "GameHUD";
 
-        // No duplicate HUDs.
+        // No duplicate HUDs. Collected first: destroying one takes its
+        // children with it and the snapshot would hold dead references.
+        List<GameObject> duplicates = new List<GameObject>();
+
         foreach (GameObject go in UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include))
         {
-            if (go != instance && go.name == "GameHUD")
+            if (go == null || go == instance || go.name != "GameHUD")
+            {
+                continue;
+            }
+
+            duplicates.Add(go);
+        }
+
+        foreach (GameObject go in duplicates)
+        {
+            if (go != null)
             {
                 UnityEngine.Object.DestroyImmediate(go);
             }
@@ -201,7 +215,9 @@ public static class TallerFinalUIBuilder
         TMP_FontAsset font, Color color, TextAlignmentOptions alignment,
         Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
     {
-        GameObject go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TMP_Text));
+        // TMP_Text is abstract: AddComponent would fail silently and leave the
+        // object without a text component. TextMeshProUGUI is the concrete one.
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
         go.transform.SetParent(parent, false);
 
         RectTransform rect = go.GetComponent<RectTransform>();
@@ -210,7 +226,13 @@ public static class TallerFinalUIBuilder
         rect.offsetMin = offsetMin;
         rect.offsetMax = offsetMax;
 
-        TMP_Text text = go.GetComponent<TMP_Text>();
+        TextMeshProUGUI text = go.GetComponent<TextMeshProUGUI>();
+        if (text == null)
+        {
+            Debug.LogError("[Taller Final] No se pudo crear el texto '" + name + "'.");
+            return null;
+        }
+
         text.text = content;
         text.font = font;
         text.fontSize = fontSize;
@@ -233,12 +255,13 @@ public static class TallerFinalUIBuilder
             TMP_FontAsset font = TMP_Settings.defaultFontAsset;
             if (font != null)
             {
+                Debug.Log("[Taller Final] Fuente TMP: " + font.name + " (TMP Settings).");
                 return font;
             }
         }
-        catch (System.Exception)
+        catch (System.Exception e)
         {
-            // TMP Settings not imported yet.
+            Debug.LogWarning("[Taller Final] TMP Settings no disponible: " + e.Message);
         }
 
         string[] guids = AssetDatabase.FindAssets("t:TMP_FontAsset");
@@ -247,6 +270,7 @@ public static class TallerFinalUIBuilder
             TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(guid));
             if (font != null)
             {
+                Debug.Log("[Taller Final] Fuente TMP: " + font.name + " (buscada en el proyecto).");
                 return font;
             }
         }

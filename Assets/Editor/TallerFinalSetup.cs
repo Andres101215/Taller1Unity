@@ -171,20 +171,18 @@ public static class TallerFinalSetup
             AssetDatabase.Refresh();
         }
 
-        AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-        if (controller == null)
+        AnimatorController controller = null;
+
+        // The controller is always rebuilt from scratch. A leftover one can
+        // carry stale states, transitions that no longer make sense, or an
+        // orphaned blend tree from a previous run.
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath) != null)
         {
-            controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            AssetDatabase.DeleteAsset(ControllerPath);
         }
-        else
-        {
-            controller.layers = new AnimatorControllerLayer[] { controller.layers[0] };
-            controller.layers[0].name = "Base Layer";
-            AnimatorStateMachine sm = controller.layers[0].stateMachine;
-            foreach (ChildAnimatorState child in new List<ChildAnimatorState>(sm.states)) sm.RemoveState(child.state);
-            foreach (ChildAnimatorStateMachine child in new List<ChildAnimatorStateMachine>(sm.stateMachines)) sm.RemoveStateMachine(child.stateMachine);
-            foreach (AnimatorStateTransition t in new List<AnimatorStateTransition>(sm.anyStateTransitions)) sm.RemoveAnyStateTransition(t);
-        }
+
+        controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        controller.layers[0].name = "Base Layer";
 
         controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
         controller.AddParameter("Grounded", AnimatorControllerParameterType.Bool);
@@ -212,10 +210,10 @@ public static class TallerFinalSetup
 
         machine.defaultState = idle;
 
-        AddTransition(idle, locomotion, "Greater", 0.1f, false);
-        AddTransition(locomotion, idle, "Less", 0.1f, true);
-        AddTransition(locomotion, jump, "If", 0f, false, "Jump");
-        AddTransition(jump, locomotion, "If", 0f, false, "Grounded", true);
+        AddTransition(idle, locomotion, "Speed", AnimatorConditionMode.Greater, 0.1f, false);
+        AddTransition(locomotion, idle, "Speed", AnimatorConditionMode.Less, 0.1f, true);
+        AddTransition(locomotion, jump, "Jump", AnimatorConditionMode.If, 0f, false);
+        AddTransition(jump, locomotion, "Grounded", AnimatorConditionMode.If, 0f, false);
 
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
@@ -240,19 +238,22 @@ public static class TallerFinalSetup
         blend.AddChild(clip, threshold);
     }
 
-    static void AddTransition(AnimatorState from, AnimatorState to, string mode, float threshold, bool hasExitTime, string parameter = null, bool boolValue = false)
+    /// <summary>
+    /// Adds a transition with an explicit condition. The condition mode is
+    /// passed explicitly: a transition with neither exit time nor condition is
+    /// ignored by Unity, and a trigger needs AnimatorConditionMode.If.
+    /// </summary>
+    static void AddTransition(AnimatorState from, AnimatorState to, string parameter,
+        AnimatorConditionMode mode, float threshold, bool hasExitTime)
     {
         AnimatorStateTransition transition = from.AddTransition(to);
         transition.hasExitTime = hasExitTime;
         transition.exitTime = hasExitTime ? 0.9f : 0f;
         transition.duration = 0.1f;
 
-        if (parameter != null)
+        if (!string.IsNullOrEmpty(parameter))
         {
-            transition.AddCondition(mode == "If"
-                ? (boolValue ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot)
-                : (mode == "Greater" ? AnimatorConditionMode.Greater : AnimatorConditionMode.Less),
-                threshold, parameter);
+            transition.AddCondition(mode, threshold, parameter);
         }
     }
 
