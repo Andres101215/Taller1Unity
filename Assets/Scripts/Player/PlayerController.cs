@@ -72,6 +72,13 @@ public class PlayerController : MonoBehaviour
         {
             cachedCamera = Camera.main.transform;
         }
+
+        // The prefab does not always serialize the model reference, and without
+        // it the character never turns toward the direction it walks.
+        if (modelRoot == null)
+        {
+            modelRoot = transform.Find("Model");
+        }
     }
 
     void Update()

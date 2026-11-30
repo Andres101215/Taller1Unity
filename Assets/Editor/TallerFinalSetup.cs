@@ -218,6 +218,21 @@ public static class TallerFinalSetup
         AnimatorState locomotion = machine.AddState("Locomotion");
         AnimatorState jump = machine.AddState("Jump");
 
+        // The Idle and Jump states need their own motion. A state without a
+        // motion plays the bind pose (T-pose), which is what the character did
+        // while standing still.
+        AnimationClip idleClip = FindClip("Idle");
+        if (idleClip != null && idleClip.isHumanMotion)
+        {
+            idle.motion = idleClip;
+        }
+
+        AnimationClip jumpClip = FindClip("Jump");
+        if (jumpClip != null && jumpClip.isHumanMotion)
+        {
+            jump.motion = jumpClip;
+        }
+
         // Locomotion is a 1D blend tree over the horizontal speed.
         BlendTree blend = new BlendTree();
         blend.blendType = BlendTreeType.Simple1D;
@@ -256,6 +271,14 @@ public static class TallerFinalSetup
         {
             Debug.LogWarning("[Taller Final] Clip '" + clipName + "' no encontrado en " + AnimatorFolder +
                              ". El estado quedara sin animacion hasta que se agregue.");
+            return;
+        }
+
+        if (!clip.isHumanMotion)
+        {
+            Debug.LogWarning("[Taller Final] Clip '" + clipName + "' es generico, no humanoide. Unity descarta las curvas " +
+                             "de un clip generico sobre un avatar humanoide, asi que el personaje se quedaria en T-pose. " +
+                             "Reimporta el FBX con Rig > Create From This Model y vuelve a extraer el clip.");
             return;
         }
 
@@ -598,6 +621,19 @@ public static class TallerFinalSetup
             .Where(clip => clip != null)
             .ToArray();
 
+        foreach (string candidate in ClipAliases(name))
+        {
+            AnimationClip found = clips.FirstOrDefault(clip =>
+                clip.name.Equals(candidate, System.StringComparison.OrdinalIgnoreCase) && clip.isHumanMotion);
+
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        // No humanoid clip with that name: fall back to a generic one so the
+        // caller can report it instead of silently building a dead controller.
         foreach (string candidate in ClipAliases(name))
         {
             AnimationClip found = clips.FirstOrDefault(clip =>
