@@ -41,7 +41,7 @@ public static class TallerFinalAnimationFix
     private static readonly Source[] Sources =
     {
         new Source { Fbx = "Assets/Animations/Untitled@Walking.fbx", ClipName = "Walk", Loop = true },
-        new Source { Fbx = "Assets/Animations/Untitled@Run.fbx", ClipName = "Run", Loop = true },
+        new Source { Fbx = "Assets/Animations/Untitled@Fast Run.fbx", ClipName = "Run", Loop = true },
         new Source { Fbx = "Assets/Animations/Untitled@Jump.fbx", ClipName = "Jump", Loop = false },
     };
 
@@ -130,26 +130,38 @@ public static class TallerFinalAnimationFix
             return null;
         }
 
-        ModelImporterClipAnimation[] detected = importer.defaultClipAnimations;
-        if (detected == null || detected.Length == 0)
+        // Pass 1: give the model its own avatar. While the importer was set to
+        // "Copy From Other Avatar" without an avatar assigned, Unity imported
+        // the model with no animation clip at all.
+        importer.animationType = ModelImporterAnimationType.Human;
+        importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        importer.SaveAndReimport();
+
+        Object[] afterAvatar = AssetDatabase.LoadAllAssetsAtPath(source.Fbx);
+        AnimationClip existing = afterAvatar.OfType<AnimationClip>().FirstOrDefault();
+        if (existing == null)
         {
-            Debug.LogError("[AnimationFix] Unity no detecto ningun clip en " + source.Fbx);
+            Debug.LogError("[AnimationFix] " + source.Fbx + " sigue sin importar ningun clip tras darle avatar");
             return null;
         }
 
-        importer.animationType = ModelImporterAnimationType.Human;
-        importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        string takeName = existing.name;
+        int lastFrame = Mathf.Max(1, Mathf.RoundToInt(existing.length * existing.frameRate));
 
-        ModelImporterClipAnimation[] wanted = detected.Select(detectedClip =>
+        // Pass 2: name the clip after the team contract and make it loop.
+        importer.clipAnimations = new[]
         {
-            ModelImporterClipAnimation clip = new ModelImporterClipAnimation(detectedClip);
-            clip.name = source.ClipName;
-            clip.loop = source.Loop;
-            clip.loopTime = source.Loop;
-            return clip;
-        }).ToArray();
-
-        importer.clipAnimations = wanted;
+            new ModelImporterClipAnimation
+            {
+                name = source.ClipName,
+                takeName = takeName,
+                firstFrame = 0,
+                lastFrame = lastFrame,
+                loop = source.Loop,
+                loopTime = source.Loop,
+                wrapMode = existing.wrapMode,
+            }
+        };
         importer.SaveAndReimport();
 
         Object[] assets = AssetDatabase.LoadAllAssetsAtPath(source.Fbx);
@@ -159,6 +171,13 @@ public static class TallerFinalAnimationFix
         if (imported == null)
         {
             imported = assets.OfType<AnimationClip>().FirstOrDefault();
+        }
+
+        if (imported != null)
+        {
+            Debug.Log("[AnimationFix] " + source.Fbx + " take='" + takeName + "' frames=0-" + lastFrame +
+                      " clip='" + imported.name + "' humanoid=" + imported.isHumanMotion +
+                      " length=" + imported.length);
         }
 
         return imported;
@@ -182,7 +201,7 @@ public static class TallerFinalAnimationFix
 
     private static int FixController(Dictionary<string, AnimationClip> clips)
     {
-        AnimatorController controller = AnimatorController.LoadAssetAtPath(ControllerPath);
+        AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
         if (controller == null)
         {
             Debug.LogError("[AnimationFix] no se encontro " + ControllerPath);
@@ -194,7 +213,7 @@ public static class TallerFinalAnimationFix
         AnimatorState locomotion = null;
         AnimatorState jump = null;
 
-        foreach (AnimatorState child in machine.states)
+        foreach (ChildAnimatorState child in machine.states)
         {
             if (child.state == null)
             {
