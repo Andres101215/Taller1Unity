@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -18,7 +19,8 @@ using UnityEngine;
 /// </summary>
 public static class TallerFinalSetup
 {
-    const string PrefabPath = "Assets/Prefabs/Player/Player.prefab";
+    // The prefab lives directly in Assets/Prefabs, not in a Player folder.
+    const string PrefabPath = "Assets/Prefabs/Player.prefab";
     const string ModelFolder = "Assets/Models/Player";
     const string AnimatorFolder = "Assets/Animations";
     const string ControllerPath = "Assets/Animations/Player.controller";
@@ -60,6 +62,20 @@ public static class TallerFinalSetup
             int removed = 0;
             removed += RemoveComponent<Rigidbody>(root);
             removed += RemoveComponent<SphereCollider>(root);
+
+            // 3b. The sphere mesh itself. The humanoid is the visual now: a
+            //     sphere and a humanoid in the same place is a ghost.
+            foreach (MeshFilter filter in root.GetComponents<MeshFilter>())
+            {
+                UnityEngine.Object.DestroyImmediate(filter, true);
+                removed++;
+            }
+
+            foreach (MeshRenderer meshRenderer in root.GetComponents<MeshRenderer>())
+            {
+                UnityEngine.Object.DestroyImmediate(meshRenderer, true);
+                removed++;
+            }
 
             // 4. Required components with the right values
             CharacterController controller = root.GetComponent<CharacterController>();
@@ -132,6 +148,30 @@ public static class TallerFinalSetup
                 {
                     animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(ControllerPath);
                 }
+
+                // 6b. The Mixamo export keeps its pivot at the hips: the feet
+                //     sink into the floor and the character shows cut in half.
+                //     Lift the model so its lowest point lands on the root
+                //     origin, which is where the CharacterController capsule
+                //     starts.
+                Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length > 0)
+                {
+                    Bounds bounds = renderers[0].bounds;
+                    for (int i = 1; i < renderers.Length; i++)
+                    {
+                        bounds.Encapsulate(renderers[i].bounds);
+                    }
+
+                    // The move is relative on purpose: an absolute value would
+                    // reset the model every time the prefab is rebuilt, and the
+                    // second run would sink it again.
+                    float lowest = bounds.min.y - root.transform.position.y;
+                    model.localPosition = model.localPosition + new Vector3(0f, -lowest, 0f);
+
+                    Debug.Log("[Taller Final] Modelo '" + model.name + "' elevado " +
+                              (-lowest).ToString("0.00") + " u: el punto mas bajo queda en el suelo.");
+                }
             }
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -155,20 +195,18 @@ public static class TallerFinalSetup
             AssetDatabase.Refresh();
         }
 
-        AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-        if (controller == null)
+        AnimatorController controller = null;
+
+        // The controller is always rebuilt from scratch. A leftover one can
+        // carry stale states, transitions that no longer make sense, or an
+        // orphaned blend tree from a previous run.
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath) != null)
         {
-            controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            AssetDatabase.DeleteAsset(ControllerPath);
         }
-        else
-        {
-            controller.layers = new AnimatorControllerLayer[] { controller.layers[0] };
-            controller.layers[0].name = "Base Layer";
-            AnimatorStateMachine sm = controller.layers[0].stateMachine;
-            foreach (ChildAnimatorState child in new List<ChildAnimatorState>(sm.states)) sm.RemoveState(child.state);
-            foreach (ChildAnimatorStateMachine child in new List<ChildAnimatorStateMachine>(sm.stateMachines)) sm.RemoveStateMachine(child.stateMachine);
-            foreach (AnimatorStateTransition t in new List<AnimatorStateTransition>(sm.anyStateTransitions)) sm.RemoveAnyStateTransition(t);
-        }
+
+        controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        controller.layers[0].name = "Base Layer";
 
         controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
         controller.AddParameter("Grounded", AnimatorControllerParameterType.Bool);
@@ -196,10 +234,10 @@ public static class TallerFinalSetup
 
         machine.defaultState = idle;
 
-        AddTransition(idle, locomotion, "Greater", 0.1f, false);
-        AddTransition(locomotion, idle, "Less", 0.1f, true);
-        AddTransition(locomotion, jump, "If", 0f, false, "Jump");
-        AddTransition(jump, locomotion, "If", 0f, false, "Grounded", true);
+        AddTransition(idle, locomotion, "Speed", AnimatorConditionMode.Greater, 0.1f, false);
+        AddTransition(locomotion, idle, "Speed", AnimatorConditionMode.Less, 0.1f, true);
+        AddTransition(locomotion, jump, "Jump", AnimatorConditionMode.If, 0f, false);
+        AddTransition(jump, locomotion, "Grounded", AnimatorConditionMode.If, 0f, false);
 
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
@@ -224,19 +262,22 @@ public static class TallerFinalSetup
         blend.AddChild(clip, threshold);
     }
 
-    static void AddTransition(AnimatorState from, AnimatorState to, string mode, float threshold, bool hasExitTime, string parameter = null, bool boolValue = false)
+    /// <summary>
+    /// Adds a transition with an explicit condition. The condition mode is
+    /// passed explicitly: a transition with neither exit time nor condition is
+    /// ignored by Unity, and a trigger needs AnimatorConditionMode.If.
+    /// </summary>
+    static void AddTransition(AnimatorState from, AnimatorState to, string parameter,
+        AnimatorConditionMode mode, float threshold, bool hasExitTime)
     {
         AnimatorStateTransition transition = from.AddTransition(to);
         transition.hasExitTime = hasExitTime;
         transition.exitTime = hasExitTime ? 0.9f : 0f;
         transition.duration = 0.1f;
 
-        if (parameter != null)
+        if (!string.IsNullOrEmpty(parameter))
         {
-            transition.AddCondition(mode == "If"
-                ? (boolValue ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot)
-                : (mode == "Greater" ? AnimatorConditionMode.Greater : AnimatorConditionMode.Less),
-                threshold, parameter);
+            transition.AddCondition(mode, threshold, parameter);
         }
     }
 
@@ -543,20 +584,51 @@ public static class TallerFinalSetup
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// Finds a clip by name in the animations folder. The names in the team
+    /// contract are the canonical ones, but the Mixamo exports carry other
+    /// names, so a few aliases are accepted.
+    /// </summary>
     static AnimationClip FindClip(string name)
     {
         string[] guids = AssetDatabase.FindAssets("t:AnimationClip", new[] { AnimatorFolder });
-        foreach (string guid in guids)
+        AnimationClip[] clips = guids
+            .Select(guid => AssetDatabase.GUIDToAssetPath(guid))
+            .Select(path => AssetDatabase.LoadAssetAtPath<AnimationClip>(path))
+            .Where(clip => clip != null)
+            .ToArray();
+
+        foreach (string candidate in ClipAliases(name))
         {
-            string path = AssetDatabase.GUIDToAssetPath(guid);
-            AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
-            if (clip != null && clip.name.Equals(name, System.StringComparison.OrdinalIgnoreCase))
+            AnimationClip found = clips.FirstOrDefault(clip =>
+                clip.name.Equals(candidate, System.StringComparison.OrdinalIgnoreCase));
+
+            if (found != null)
             {
-                return clip;
+                return found;
             }
         }
 
         return null;
+    }
+
+    static IEnumerable<string> ClipAliases(string name)
+    {
+        switch (name)
+        {
+            case "Walk":
+                yield return "Walk";
+                yield return "Walking";
+                break;
+            case "Run":
+                yield return "Run";
+                yield return "Fast Run";
+                yield return "Running";
+                break;
+            default:
+                yield return name;
+                break;
+        }
     }
 
     static GameObject FindHumanoidModel()

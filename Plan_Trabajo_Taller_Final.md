@@ -1136,4 +1136,72 @@ Esto NO se puede decidir desde el YAML con exactitud — hay que medirlo en el E
 
 ---
 
+## 12. Estado al domingo 29 de noviembre e integración de la escena
+
+### 12.1 Qué entró con los commits de Andres (`5e38138`, `9e26385`)
+
+**Bien resuelto y ya incorporado:**
+
+- El rig del humanoide quedó correcto: `animationType: 3` (Humanoid) y `avatarSetup: 1` (Create From This Model). Es lo más difícil de Mixamo y salió bien.
+- Los dos materiales del portal con los nombres exactos del contrato: `Portal_Sellado.mat` y `Portal_Activo.mat`. `GoalZone` los consume por nombre.
+- La escala de la raíz del laberinto pasó a uniforme, que era el defecto real de §11.2.
+
+**Corregido en esta tanda:**
+
+| Qué estaba mal | Corrección |
+|---|---|
+| El `.fbx` estaba en `Assets/Animations/` y `Assets/Models/Player/` vacío | Movido a `Assets/Models/Player/` (T-A3). El menú de setup lo busca ahí. |
+| Clips con nombres `Walking` y `Fast Run` | Renombrados a `Walk` y `Run`. `FindClip` los encuentra por alias también. |
+| `Fast Run.anim` con `m_LoopTime: 0` | Loop activado. El run stutteraba. |
+| `New Animator Controller.controller` sin parámetros ni transiciones | Eliminado. Lo regenera el menú 2 con `Speed` / `Grounded` / `Jump`. |
+| Sin fuente TMP en el proyecto | Importadas las TMP Essential Resources desde el paquete ugui. |
+| `TallerFinalSetup` apuntaba a `Assets/Prefabs/Player/Player.prefab` | El prefab vive en `Assets/Prefabs/Player.prefab`. **El menú 1 nunca funcionó.** |
+| El prefab del jugador conservaba la malla de la esfera | Se borra: era un fantasma junto al humanoide. |
+| Se borró el skybox y la niebla seguía apagada | Se restauran en la integración. |
+
+### 12.2 El problema de fondo: la integración nunca se ejecutó
+
+La escena entera tenía **3 MonoBehaviours**. No había `GameManager`, ni HUD, ni `GoalZone`, ni `Collectible`, ni prefab de UI, ni clips de audio. Las tareas E4 y E5 de §6.6 nunca se hicieron. Y el commit de Andres entró sobre el Player (borró la instancia del prefab y puso el humanoide suelto en `(296, −2.9, −5)`, escala 2, con un `MeshCollider` vacío), sobre una escena que ya no estaba integrada.
+
+Por eso la integración **no es un extra**: es lo que faltaba.
+
+### 12.3 El menú que integra todo
+
+`Taller Final` en la barra de Unity:
+
+| Menú | Qué hace |
+|---|---|
+| **1. Reconstruir prefab Player** | Ya existía. Corregido el path del prefab. |
+| **2. Crear Animator Controller y diagrama** | Ya existía. Genera `Player.controller` con los tres parámetros y el diagrama Mermaid desde el controller. |
+| **3. Corregir cámara e instancia en escena** | Ya existía. |
+| **6. Integrar escena completa** | **Nuevo.** Mide el laberinto, lo escala, y coloca y cablea jugador, cristales, portal, `GameManager`, UI, cielo y niebla. Imprime un reporte con todas las medidas. |
+| **7. Solo medir y ajustar la escala del laberinto** | **Nuevo.** Solo la medición y el ajuste de escala, sin tocar nada más. |
+| **8. Reconstruir el prefab de UI** | **Nuevo.** Genera `Assets/Prefabs/UI/GameHUD.prefab`. |
+
+**Orden:** `6` hace todo solo (incluye el prefab del jugador, el controller y la UI). Si se quiere ver el ajuste de escala por separado, primero `7` y después `6`.
+
+### 12.4 La escala se mide, no se estima
+
+§11.3 decía: *"esto no se puede decidir desde el YAML con exactitud, hay que medirlo en el Editor"*. Eso es exactamente lo que hace el menú 6:
+
+1. Detecta los muros (cajas largas y delgadas) y su raíz común.
+2. Mide el **ancho de corredor** con la distancia típica entre muros paralelos.
+3. Calcula el factor uniforme para llegar a **3 m de corredor** (la primera fila de la tabla de §11.3: 1 unidad = 1 metro, humanoide a escala 1, `CharacterController` 1.8 / 0.35 / 0.9).
+4. Lo aplica sobre la raíz común, de modo que el suelo y las props lo siguen.
+5. **Vuelve a medir**. Si el resultado queda fuera de rango, revierte el cambio y lo dice, en vez de damaging la escena.
+
+La última medición sobre el YAML daba un corredor de **~10 u** y muros de **9 u** de alto: el humanoide de 1.8 m era una mota. Ese es el número que había que corregir, y ahora sale de la física, no de la intuición.
+
+### 12.5 Lo que falta y es de Andres
+
+Tres cosas concretas, en este orden:
+
+1. **Las cinco instancias `Cristal_01` a `Cristal_05` dentro del laberinto**, con collider trigger y tag `Cristal`. El script ya las coloca sobre suelo verificado y reparte; si querés que el recorrido obligue a explorar de verdad, mové las que queden demasiado a la vista.
+2. **El prefab `Portal`** con su arco y su luz, si el cilindro que genera el script no te gusta. Los dos materiales y el `GoalZone` ya están.
+3. **El `PuntoInicio`**: el spawn lo elige el script como el punto con más holgura junto al borde del laberinto. Si sabés cuál es la entrada de verdad, decilo y se ajusta a mano en un segundo.
+
+También sigue pendiente **T-A6** (niebla, iluminación y materiales coherentes) y **T-A7** (props). Con la entrega del martes, T-A7 es lo primero que se recorta.
+
+---
+
 *Documento generado el 2026-11-24 sobre el commit `481714e` (avance 1). Las 10 decisiones (D1–D9 + D1b) están cerradas. Cronograma comprimido a **5 días** (revisado el 2026-11-26, con el código de gameplay completo y compilando). Rama `feature/taller-final`.*

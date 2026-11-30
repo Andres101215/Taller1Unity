@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 998924ed4ea35f147a800e9349a174b9, type: 3}
       propertyPath: m_Name
-      value: 48e1d18f00807550f6fafd6b851e6944
+      value: collectible
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 998924ed4ea35f147a800e9349a174b9, type: 3}
       propertyPath: m_TagString
@@ -63,5 +63,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 998924ed4ea35f147a800e9349a174b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6484856150054158349}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 998924ed4ea35f147a800e9349a174b9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3597412070549608765}
   m_SourcePrefab: {fileID: 100100000, guid: 998924ed4ea35f147a800e9349a174b9, type: 3}
+--- !u!1 &949766313810448376 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 998924ed4ea35f147a800e9349a174b9, type: 3}
+  m_PrefabInstance: {fileID: 139425495270879913}
+  m_PrefabAsset: {fileID: 0}
+--- !u!135 &6484856150054158349
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 949766313810448376}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 1
+  m_Center: {x: 0, y: 0.5, z: 0}
+--- !u!114 &3597412070549608765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 949766313810448376}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d589f440cbe3b84183f264d1c0802a0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Collectible
