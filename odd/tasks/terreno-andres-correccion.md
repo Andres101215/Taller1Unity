@@ -22,8 +22,9 @@
 - **T4** (S3) Verificar byte a byte que el TerrainData survivor contiene los GUID de las dos capas. Route: inline. Status: done — la comprobación binaria no sirve (Unity serializa los GUID en otro layout); verificado por API de Unity: `layers=2`, `NewLayer` (Albedo + Normal_DirectX, tile 2×2, normalScale 100) y `NewLayer 2` (T181_2K Color + NormalDX, tile 2×2, normalScale 1), re-leídos **desde disco** tras `AssetDatabase.Refresh()`.
 - **T5** (S6) Confirmar que solo queda `New Terrain 1.asset` y que nada lo referencia como huérfano. Route: inline. Status: done — borrados `Terrain.prefab`, `Terrain 1.prefab`, `New Terrain.asset` (Unity no lo cargaba: "Unknown error occurred while loading"), `TerrainData_4b8e1718…`, `TerrainData_61faafb2…`.
 - **T6** (S7) Confirmar que `git status` no muestra `.meta` modificados ni borrados. Route: inline. Status: done.
-- **T7** Commit de work unit con los tres fixes. Route: inline. Status: done.
+- **T7** Commit de work unit con los tres fixes. Route: inline. Status: done — commit `b003d19`.
 - **T8** Revisión visual en el Editor: el usuario abre Unity y valida que el terreno se ve con pasto y que los cristales quedan sobre el piso del laberinto. Route: usuario. Status: pending.
+- **T9** Push a `feature/taller-final` sin merge a `main`. Route: inline. Status: done — `a4d93fe..b003d19`; `main` sigue en `481714e`.
 
 ## Verificación ejecutada
 
@@ -50,3 +51,5 @@
 - **L7** (2026-11-30) T3 ejecutado en batch mode (`Logs/terreno-fix.log`, `DONE problems=0`): los 5 cristales reconstruidos desde `collectible.prefab` conservando la posición de Andres (`Cristales` → x 62..80, z -142..-123), las 2 capas asignadas al TerrainData, material template cambiado a `HierbaEscasa` (URP/Lit) y borrados los 5 assets huérfanos. `New Terrain.asset` lo borró `git rm` porque Unity lo reportaba como "Unknown error occurred while loading".
 - **L8** (2026-11-30) T4 reescrito: la verificación binaria por GUID no es válida (Unity serializa los GUID con otro layout) → la verificación real es la API de Unity sobre el asset re-leído desde disco. Todas las specs verificadas con `TallerFinalTerrainFix.Verify` (exit 0). Los 5 cristales caen dentro de los límites del laberinto.
 - **L9** (2026-11-30) El `tileSize` de `NewLayer` (2×2 con textura 8K) y su `normalScale` (100) son valores de Andres: se dejaron intactos; queda como ajuste visual opcional para el usuario (S5 solo corrigió `NewLayer 2`, que estaba en 0).
+- **L10** (2026-11-30) Assessment nativo del commit (`gentle-ai review assess --base-ref a4d93fe --committed-only`): `risk=medium`, `review_due=false`, `review_due_reason=under_budget` → no se abre revisión y la entrega sigue la política del repo. El gate `pre-push` devolvió `invalidated/unmanaged` (informativo, no bloquea).
+- **L11** (2026-11-30) Push de `b003d19` a `origin/feature/taller-final` (`a4d93fe..b003d19`). `main` no se tocó: sigue en `481714e`, sin merge ni PR.
