@@ -251,7 +251,16 @@ public static class TallerFinalSetup
 
         AddTransition(idle, locomotion, "Speed", AnimatorConditionMode.Greater, 0.1f, false);
         AddTransition(locomotion, idle, "Speed", AnimatorConditionMode.Less, 0.1f, true);
-        AddTransition(locomotion, jump, "Jump", AnimatorConditionMode.If, 0f, false);
+
+        // The jump must work from Idle too, not only from Locomotion. AnyState
+        // with canTransitionToSelf=false covers both cases without a late
+        // trigger that fires the next time the player starts walking.
+        AnimatorStateTransition jumpTransition = machine.AddAnyStateTransition(jump);
+        jumpTransition.hasExitTime = false;
+        jumpTransition.duration = 0.1f;
+        jumpTransition.canTransitionToSelf = false;
+        jumpTransition.AddCondition(AnimatorConditionMode.If, 0f, "Jump");
+
         AddTransition(jump, locomotion, "Grounded", AnimatorConditionMode.If, 0f, false);
 
         EditorUtility.SetDirty(controller);
@@ -474,6 +483,7 @@ public static class TallerFinalSetup
         md.AppendLine("```mermaid");
         md.AppendLine("stateDiagram-v2");
         md.AppendLine("    [*] --> Idle");
+        md.AppendLine("    state \"Any State\" as AnyState");
 
         foreach (AnimatorControllerLayer layer in controller.layers)
         {
@@ -564,7 +574,8 @@ public static class TallerFinalSetup
             label = condition.parameter + " " + DescribeCondition(condition);
         }
 
-        md.AppendLine($"    {fromName} --> {to} : {label}");
+        string mermaidFrom = fromName == "Any State" ? "AnyState" : fromName;
+        md.AppendLine($"    {mermaidFrom} --> {to} : {label}");
     }
 
     static string DescribeCondition(AnimatorCondition condition)

@@ -88,6 +88,7 @@ public class GoalZone : MonoBehaviour
 
         int missing = game.totalCrystals - game.CrystalsCollected;
         Debug.Log("El portal esta sellado - faltan " + missing + " cristales.");
+        game.NotifyPortalLocked(missing);
 
         if (AudioDirector.Instance != null)
         {

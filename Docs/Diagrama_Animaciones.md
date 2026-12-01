@@ -22,6 +22,7 @@
 
 | Desde | Hacia | Condición | Exit Time |
 |---|---|---|---|
+| Any State | Jump | `Jump` == true | — |
 | Idle | Locomotion | `Speed` > | — |
 | Locomotion | Idle | `Speed` < | 0,9 |
 | Locomotion | Jump | `Jump` == true | — |
@@ -32,6 +33,8 @@
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
+    state "Any State" as AnyState
+    AnyState --> Jump : Jump == true
     Idle --> Locomotion : Speed >
     Locomotion --> Idle : Speed <
     Locomotion --> Jump : Jump == true

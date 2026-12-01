@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Audio;
 
 /// <summary>
 /// Plays the ambience and the event sounds. One place to keep the volume balance
@@ -15,6 +16,13 @@ public class AudioDirector : MonoBehaviour
     [Tooltip("Source used for one-shot effects.")]
     public AudioSource effectsSource;
 
+    [Header("Mixer")]
+    [Tooltip("Mixer group for the ambient music. Optional.")]
+    public AudioMixerGroup musicMixerGroup;
+
+    [Tooltip("Mixer group for the one-shot effects. Optional.")]
+    public AudioMixerGroup effectsMixerGroup;
+
     [Header("Clips")]
     public AudioClip ambientClip;
     public AudioClip pickupClip;
@@ -27,11 +35,43 @@ public class AudioDirector : MonoBehaviour
     {
         Instance = this;
 
+        if (musicSource == null || effectsSource == null)
+        {
+            Debug.LogWarning("[AudioDirector] Faltan las AudioSource de musica o efectos.");
+        }
+
+        if (ambientClip == null || pickupClip == null || goalClip == null ||
+            jumpClip == null || impactClip == null || lockedClip == null)
+        {
+            Debug.LogWarning("[AudioDirector] Hay clips sin asignar. Revisar Assets/Audio/Music y Assets/Audio/SFX.");
+        }
+
+        if (musicMixerGroup != null && musicSource != null)
+        {
+            musicSource.outputAudioMixerGroup = musicMixerGroup;
+        }
+
+        if (effectsMixerGroup != null && effectsSource != null)
+        {
+            effectsSource.outputAudioMixerGroup = effectsMixerGroup;
+        }
+
         if (musicSource != null)
         {
             musicSource.clip = ambientClip;
             musicSource.loop = true;
-            musicSource.Play();
+            musicSource.playOnAwake = false;
+
+            if (ambientClip != null)
+            {
+                musicSource.Play();
+            }
+        }
+
+        if (effectsSource != null)
+        {
+            effectsSource.loop = false;
+            effectsSource.playOnAwake = false;
         }
     }
 

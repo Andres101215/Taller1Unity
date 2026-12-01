@@ -14,6 +14,7 @@ public class HUDController : MonoBehaviour
 
     [Header("Optional")]
     public TMP_Text impactsText;
+    public TMP_Text messageText;
 
     [Header("Format")]
     public string scoreFormat = "Puntaje: {0}";
@@ -21,7 +22,12 @@ public class HUDController : MonoBehaviour
     public string timeFormat = "Tiempo: {0}";
     public string impactsFormat = "Impactos: {0}";
 
+    [Header("Messages")]
+    [Tooltip("How long the temporary portal message stays on screen.")]
+    public float messageDuration = 2.5f;
+
     GameManager game;
+    float messageUntil;
 
     void OnEnable()
     {
@@ -37,6 +43,7 @@ public class HUDController : MonoBehaviour
 
         game.OnScoreChanged -= HandleScoreChanged;
         game.OnCrystalCollected -= HandleCrystalCollected;
+        game.OnPortalLocked -= HandlePortalLocked;
         game.OnGameFinished -= HandleGameFinished;
         game = null;
     }
@@ -64,6 +71,12 @@ public class HUDController : MonoBehaviour
         {
             impactsText.text = string.Format(impactsFormat, game.ImpactCount);
         }
+
+        if (messageText != null && messageUntil > 0f && Time.time >= messageUntil)
+        {
+            messageText.text = string.Empty;
+            messageUntil = 0f;
+        }
     }
 
     /// <summary>
@@ -82,12 +95,14 @@ public class HUDController : MonoBehaviour
         {
             game.OnScoreChanged -= HandleScoreChanged;
             game.OnCrystalCollected -= HandleCrystalCollected;
+            game.OnPortalLocked -= HandlePortalLocked;
             game.OnGameFinished -= HandleGameFinished;
         }
 
         game = instance;
         game.OnScoreChanged += HandleScoreChanged;
         game.OnCrystalCollected += HandleCrystalCollected;
+        game.OnPortalLocked += HandlePortalLocked;
         game.OnGameFinished += HandleGameFinished;
 
         HandleScoreChanged(game.Score);
@@ -108,6 +123,19 @@ public class HUDController : MonoBehaviour
         {
             crystalsText.text = string.Format(crystalsFormat, collected, total);
         }
+    }
+
+    void HandlePortalLocked(int missing)
+    {
+        if (messageText == null)
+        {
+            return;
+        }
+
+        messageText.text = missing == 1
+            ? "El portal esta sellado: falta 1 cristal."
+            : $"El portal esta sellado: faltan {missing} cristales.";
+        messageUntil = Time.time + Mathf.Max(0.1f, messageDuration);
     }
 
     void HandleGameFinished()

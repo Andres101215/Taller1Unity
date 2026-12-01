@@ -44,6 +44,16 @@ public class CameraOrbit : MonoBehaviour
     [Tooltip("Look pivot as a multiple of the player's visual height.")]
     public float pivotFactor = 0.5f;
 
+    [Header("Collision")]
+    [Tooltip("Layers that can block the camera. Triggers are always ignored.")]
+    public LayerMask collisionLayers = ~0;
+
+    [Tooltip("Radius of the sphere used to keep the camera out of walls.")]
+    public float collisionRadius = 0.25f;
+
+    [Tooltip("Minimum distance from the look pivot when the camera collides.")]
+    public float minCollisionDistance = 0.25f;
+
     private float yaw;
     private float pitch;
     private float playerHeight = 1.8f;
@@ -95,14 +105,43 @@ public class CameraOrbit : MonoBehaviour
             look = playerHeight * pivotFactor;
         }
 
+        Vector3 pivot = player.position + Vector3.up * look;
         Vector3 desired = player.position + orbit * orbitOffset;
 
         // Exponential decay: frame-rate independent smoothing.
         // Lerp(a, b, smoothing * Time.deltaTime) is NOT equivalent and drifts between machines.
         float t = 1f - Mathf.Exp(-smoothing * Time.deltaTime);
-        transform.position = Vector3.Lerp(transform.position, desired, t);
+        Vector3 next = Vector3.Lerp(transform.position, desired, t);
 
-        transform.LookAt(player.position + Vector3.up * look);
+        // Keep the camera inside the corridor: cast from the look pivot to the
+        // desired position and pull the camera in front of the wall. The final
+        // position is clamped too, so a previous frame inside a wall is fixed
+        // immediately instead of letting the Lerp travel through it.
+        next = ResolveCollision(pivot, next);
+        transform.position = next;
+
+        transform.LookAt(pivot);
+    }
+
+    Vector3 ResolveCollision(Vector3 pivot, Vector3 target)
+    {
+        Vector3 direction = target - pivot;
+        float distance = direction.magnitude;
+
+        if (distance <= 0.001f)
+        {
+            return target;
+        }
+
+        Vector3 normalized = direction / distance;
+        if (Physics.SphereCast(pivot, collisionRadius, normalized, out RaycastHit hit,
+                               distance, collisionLayers, QueryTriggerInteraction.Ignore))
+        {
+            float allowed = Mathf.Max(minCollisionDistance, hit.distance - 0.02f);
+            return pivot + normalized * Mathf.Min(allowed, distance);
+        }
+
+        return target;
     }
 
     /// <summary>

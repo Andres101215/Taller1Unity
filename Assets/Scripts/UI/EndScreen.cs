@@ -25,13 +25,14 @@ public class EndScreen : MonoBehaviour
 
     void OnEnable()
     {
-        game = GameManager.Instance;
-        if (game == null)
-        {
-            return;
-        }
+        TrySubscribe();
+    }
 
-        game.OnGameFinished += HandleGameFinished;
+    void Update()
+    {
+        // Same race as HUDController: OnEnable can run before GameManager.Awake,
+        // so the instance may not exist yet. Retry until it is available.
+        TrySubscribe();
     }
 
     void OnDisable()
@@ -42,6 +43,30 @@ public class EndScreen : MonoBehaviour
         }
 
         game.OnGameFinished -= HandleGameFinished;
+        game = null;
+    }
+
+    void TrySubscribe()
+    {
+        GameManager instance = GameManager.Instance;
+        if (instance == null || instance == game)
+        {
+            return;
+        }
+
+        if (game != null)
+        {
+            game.OnGameFinished -= HandleGameFinished;
+        }
+
+        game = instance;
+        game.OnGameFinished += HandleGameFinished;
+
+        // If the objective was completed before this screen existed, show it now.
+        if (game.State == GameState.Finished)
+        {
+            HandleGameFinished();
+        }
     }
 
     void HandleGameFinished()

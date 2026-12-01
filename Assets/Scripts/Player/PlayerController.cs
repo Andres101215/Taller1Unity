@@ -46,6 +46,13 @@ public class PlayerController : MonoBehaviour
     [Tooltip("How fast the model turns toward the movement direction.")]
     public float rotationSpeed = 14f;
 
+    [Header("Impacts")]
+    [Tooltip("Minimum seconds between two wall impacts, so walking into a wall does not subtract points every frame.")]
+    public float impactCooldown = 0.5f;
+
+    [Tooltip("Minimum horizontal speed required to count a wall impact.")]
+    public float minImpactSpeed = 0.5f;
+
     /// <summary>Raised on the frame the character leaves the ground.</summary>
     public event System.Action Jumped;
 
@@ -61,6 +68,8 @@ public class PlayerController : MonoBehaviour
     private GroundChecker groundChecker;
     private Transform cachedCamera;
     private float verticalSpeed;
+    private float preMoveHorizontalSpeed;
+    private float lastImpactTime = float.NegativeInfinity;
     private Vector3 facingDirection = Vector3.forward;
 
     void Awake()
@@ -96,6 +105,9 @@ public class PlayerController : MonoBehaviour
         Vector3 horizontal = Vector3.MoveTowards(current, target, acceleration * Time.deltaTime);
 
         ApplyGravityAndJump();
+
+        Vector3 velocity = controller.velocity;
+        preMoveHorizontalSpeed = new Vector2(velocity.x, velocity.z).magnitude;
 
         Vector3 motion = horizontal + Vector3.up * verticalSpeed;
         controller.Move(motion * Time.deltaTime);
@@ -203,13 +215,31 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
+        GameManager game = GameManager.Instance;
+        if (game != null && !game.IsPlaying)
+        {
+            return;
+        }
+
+        // CharacterController reports a hit every frame while the player keeps
+        // pushing against a wall. Only count real hits: moving fast enough and
+        // not repeating within the cooldown window.
+        if (preMoveHorizontalSpeed < minImpactSpeed ||
+            Time.time < lastImpactTime + impactCooldown)
+        {
+            return;
+        }
+
+        lastImpactTime = Time.time;
         ImpactCount++;
         Impacted?.Invoke(ImpactCount);
 
-        if (GameManager.Instance != null)
+        if (game != null)
         {
-            GameManager.Instance.RegisterImpact();
+            game.RegisterImpact();
         }
+
+        AudioDirector.Instance?.PlayImpact();
     }
 
     /// <summary>

@@ -43,6 +43,7 @@ public class GameManager : MonoBehaviour
     /// <summary>collected, total</summary>
     public event Action<int, int> OnCrystalCollected;
     public event Action<int> OnScoreChanged;
+    public event Action<int> OnPortalLocked;
     public event Action OnGameFinished;
 
     private int secondsAwarded;
@@ -92,8 +93,27 @@ public class GameManager : MonoBehaviour
     /// <summary>Called by the player controller on every wall impact.</summary>
     public void RegisterImpact()
     {
+        if (!IsPlaying)
+        {
+            return;
+        }
+
         ImpactCount++;
         AddScore(pointsPerImpact);
+    }
+
+    /// <summary>
+    /// Called by the portal when the player reaches it without all the crystals.
+    /// The HUD listens to this event to show how many crystals are still missing.
+    /// </summary>
+    public void NotifyPortalLocked(int missing)
+    {
+        if (!IsPlaying)
+        {
+            return;
+        }
+
+        OnPortalLocked?.Invoke(missing);
     }
 
     /// <summary>Called by a collectible when the player picks it up.</summary>
@@ -124,6 +144,7 @@ public class GameManager : MonoBehaviour
 
         State = GameState.Finished;
         SetCursorLocked(false);
+        AudioDirector.Instance?.PlayGoal();
         OnGameFinished?.Invoke();
     }
 

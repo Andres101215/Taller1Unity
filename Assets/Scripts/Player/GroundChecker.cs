@@ -13,7 +13,7 @@ using UnityEngine;
 public class GroundChecker : MonoBehaviour
 {
     [Tooltip("Extra distance below the capsule to probe for ground.")]
-    public float groundCheckDistance = 0.25f;
+    public float groundCheckDistance = 0.15f;
 
     [Tooltip("Radius of the probe sphere. Slightly smaller than the capsule radius.")]
     public float groundCheckRadius = 0.28f;
@@ -65,12 +65,17 @@ public class GroundChecker : MonoBehaviour
             ? Mathf.Min(groundCheckRadius, controller.radius * 0.95f)
             : controller.radius * 0.95f;
 
-        // Probe from just below the capsule centre so the sphere starts outside
-        // the capsule volume (a cast that starts inside a collider is unreliable).
-        Vector3 origin = transform.position
-            + Vector3.up * Mathf.Max(0.05f, controller.height * 0.5f - radius - 0.02f);
+        // Start at the bottom of the capsule, not near its middle. The previous
+        // probe used height * 0.5 + groundCheckDistance, which reached more than
+        // 0.8 m below the feet: the character stayed "grounded" while jumping,
+        // the Jump state was cut immediately and the landing was detected early.
+        Bounds bounds = controller.bounds;
+        Vector3 origin = new Vector3(
+            transform.position.x,
+            bounds.min.y + radius + 0.02f,
+            transform.position.z);
 
-        float distance = controller.height * 0.5f + groundCheckDistance;
+        float distance = Mathf.Max(0.01f, groundCheckDistance);
 
         IsGrounded = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit, distance, groundLayers, QueryTriggerInteraction.Ignore);
 
