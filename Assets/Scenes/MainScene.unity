@@ -15,9 +15,9 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.36, g: 0.42, b: 0.5, a: 1}
-  m_FogMode: 1
-  m_FogDensity: 0.01
+  m_FogColor: {r: 0.54509807, g: 0.39607844, b: 0.2901961, a: 1}
+  m_FogMode: 3
+  m_FogDensity: 0.1
   m_LinearFogStart: 37.840607
   m_LinearFogEnd: 121.08994
   m_AmbientSkyColor: {r: 0.07227186, g: 0.07227186, b: 0.07227186, a: 1}
@@ -3591,6 +3591,10 @@ PrefabInstance:
     - target: {fileID: 19579708622069238, guid: efe3918aa8fafdf46860f7856aa640f5, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1555727226463692759, guid: efe3918aa8fafdf46860f7856aa640f5, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
       objectReference: {fileID: 0}
     - target: {fileID: 1617388879493615959, guid: efe3918aa8fafdf46860f7856aa640f5, type: 3}
       propertyPath: m_fontColor32.rgba
