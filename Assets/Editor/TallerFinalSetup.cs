@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -528,7 +529,7 @@ public static class TallerFinalSetup
     static void AppendTransitionRow(StringBuilder md, string fromName, AnimatorStateTransition transition)
     {
         string to = transition.destinationState != null ? transition.destinationState.name : "?";
-        string exit = transition.hasExitTime ? transition.exitTime.ToString("0.0") : "—";
+        string exit = transition.hasExitTime ? transition.exitTime.ToString("0.0", CultureInfo.InvariantCulture) : "—";
 
         if (transition.conditions.Length == 0)
         {
@@ -582,14 +583,28 @@ public static class TallerFinalSetup
     {
         switch (condition.mode)
         {
-            case AnimatorConditionMode.Greater: return ">";
-            case AnimatorConditionMode.Less: return "<";
-            case AnimatorConditionMode.Equals: return "==";
-            case AnimatorConditionMode.NotEqual: return "!=";
+            // Float comparisons carry a threshold. Without it the diagram said
+            // "Speed >" and the rubric could not be satisfied, because the
+            // threshold is exactly what makes the transition match the
+            // Animator Controller.
+            case AnimatorConditionMode.Greater: return "> " + FormatNumber(condition.threshold);
+            case AnimatorConditionMode.Less: return "< " + FormatNumber(condition.threshold);
+            case AnimatorConditionMode.Equals: return "== " + FormatNumber(condition.threshold);
+            case AnimatorConditionMode.NotEqual: return "!= " + FormatNumber(condition.threshold);
             case AnimatorConditionMode.If: return "== true";
             case AnimatorConditionMode.IfNot: return "== false";
             default: return "";
         }
+    }
+
+    /// <summary>
+    /// Formats a number the same way on every machine. The default culture
+    /// turned the exit time into "0,9" on a Spanish locale and "0.9" on an
+    /// English one, so the generated file changed depending on who ran it.
+    /// </summary>
+    static string FormatNumber(float value)
+    {
+        return value.ToString("0.###", CultureInfo.InvariantCulture);
     }
 
     static string DescribeController(AnimatorController controller)

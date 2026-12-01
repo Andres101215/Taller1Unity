@@ -23,8 +23,8 @@
 | Desde | Hacia | Condición | Exit Time |
 |---|---|---|---|
 | Any State | Jump | `Jump` == true | — |
-| Idle | Locomotion | `Speed` > | — |
-| Locomotion | Idle | `Speed` < | 0,9 |
+| Idle | Locomotion | `Speed` > 0.1 | — |
+| Locomotion | Idle | `Speed` < 0.1 | 0.9 |
 | Locomotion | Jump | `Jump` == true | — |
 | Jump | Locomotion | `Grounded` == true | — |
 
@@ -35,8 +35,8 @@ stateDiagram-v2
     [*] --> Idle
     state "Any State" as AnyState
     AnyState --> Jump : Jump == true
-    Idle --> Locomotion : Speed >
-    Locomotion --> Idle : Speed <
+    Idle --> Locomotion : Speed > 0.1
+    Locomotion --> Idle : Speed < 0.1
     Locomotion --> Jump : Jump == true
     Jump --> Locomotion : Grounded == true
 ```
