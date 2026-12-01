@@ -25,8 +25,37 @@
 - **T7** (S3) `TallerFinalSetup.cs`: el generador asigna motion a los estados `Idle` y `Jump`, `FindClip` prioriza clips humanoides y `AddClip` descarta clips genéricos con un warning explícito. Route: inline. Status: done.
 - **T8** (S3, S4) Ejecutar `TallerFinalAnimationFix.Run` en batch mode. Route: inline. Status: done — `Logs/animation-fix6.log`, exit 0, `DONE problems=0`. Tres fallos de compilación previos (API inexistentes) y luego dos de lógica: el FBX de run se llama `Untitled@Fast Run.fbx` (no `Untitled@Run.fbx`) y los FBX no importaban ningún clip mientras no tuvieran avatar propio (hizo falta una primera pasada que solo asigna el avatar).
 - **T9** (S1..S7) Verificar: log del batch con `isHumanMotion=true` en cada clip y cada motion del controller. Route: inline. Status: done — `Walk`/`Run`/`Jump` con `humanoid=True`; `Idle motion=Idle (humanoid=True)`, `Jump motion=Jump (humanoid=True)`, blend `thr=0 → Idle`, `thr=0.1 → Walk`, `thr=3.5 → Run`. Comprobación binaria: el `Walk.anim` nuevo tiene 0 referencias a `mixamorig:` (son curvas de músculo) y dura 1,0333 s contra 1,0167 s del clip genérico original → es la misma animación, no la preview.
-- **T10** (S1..S7) Revisión visual en el Editor: recolectar un cristal, correr, saltar, ver el suelo y el encuadre. Route: usuario. Status: pending.
+- **T10** (S1..S7) Revisión visual en el Editor: recolectar un cristal, correr, saltar, ver el suelo y el encuadre. Route: usuario. Status: **parcial** — el usuario verificó en Play que **las animaciones de caminar funcionan** ✅ y que **los cristales se recolectan** (el portal se pone verde al reunir los 5) ✅. Quedan pendientes el encuadre y el suelo.
 - **T11** Commit de work unit y push a `feature/taller-final`. Route: inline. Status: done — `486007b` (fixes de código y assets) y `72f3b11` (clips humanoides), subidos a `origin/feature/taller-final`. `main` sigue en `481714e`.
+- **T12** (S6) Diagnóstico del suelo con `TallerFinalDiagnostics` (menu de solo lectura). Route: inline. Status: done — ver "Diagnóstico del suelo" más abajo.
+- **T13** (S6) Extender el diagnóstico para mapear la altura del terreno en toda la zona del laberinto y en cada cristal y en el portal, y correrlo **en Play** con el personaje donde se hunde. Route: inline + usuario. Status: pending.
+- **T14** (S6) Corregir el nivel: aplanar el terreno bajo el laberinto (Terrain → Shape → Flatten) y ajustar el Y del Player, de los 5 cristales y del portal para que descansen sobre el piso. Route: usuario. Status: pending.
+
+## Diagnóstico del suelo (ejecutado en el Editor, `Taller Final > 9`)
+
+```
+player=Player worldPos=(91.04, -1.04, -130.04) layer=Default
+characterController height=1.8 radius=0.35 stepOffset=0.3 slopeLimit=45 isGrounded=False
+        bottomWorld=(91.04, -1.04, -130.04) topWorld=(91.04, 0.76, -130.04)
+modelo: render mas bajo='CHR_R_redBetsu' pieEnY=-1.037214 cabezaEnY=1.070947
+        alturaVisual=2.108161 huecoSobreElOrigen=0
+rayo desde el origen -> Terrain  puntoImpacto=(91.04, -0.90, -130.04) normal=(0,1,0)
+terrain pos=(-583.00, -0.90, -760.00) size(local)=(1000.00, 4.36, 1000.00)
+        boundsMundo min=(-583.00, -0.90, -760.00) max=(417.00, 3.46, 240.00)
+        superficieEnElPlayer=-0.9  playerDentroDelTerreno=True
+colliders cerca del player: solo Cube (N) tag=Muro (muros). No hay piso.
+```
+
+**Conclusiones (medidas, no estimadas):**
+
+1. **El suelo es el Terrain de Andrés**, de **1000 × 1000 m** con **4,36 m de relieve** (±2,18 alrededor de su Y). Cubre por completo el laberinto (x 54..85, z -146..-115) y **el laberinto no tiene piso propio**: los únicos colliders cercanos son los muros con tag `Muro`.
+2. **El personaje nace 14 cm dentro del terreno**: su origen está en y = -1,04 y la superficie en y = -0,90. El CharacterController tiene que depenetrar en el primer frame, de ahí el "aparece arriba" y el "desciende" al moverse.
+3. **El modelo está bien alineado** al CharacterController: el render más bajo está en y = -1,037, o sea en el origen (`huecoSobreElOrigen=0`). La flotación visual no viene del offset del modelo sino del terreno.
+4. **El modelo mide 2,11 m y el CharacterController 1,8 m**: el modelo sobresale 0,31 m por arriba de la cápsula.
+5. Para mover el Player, **+0,14 m en el mundo son +0,4624 en el campo local**, porque es hijo de la raíz del laberinto (escala 0,3027).
+
+**Plan de la corrección (pendiente, para mañana):** aplanar el terreno bajo el laberinto con Shape → Flatten, y después ajustar el Y del Player, de los 5 cristales y del portal. El paso previo es extender el diagnóstico (T13) para conocer la altura del terreno en cada punto y dar los números exactos en lugar de estimarlos a ojo.
+
 
 ## Log
 
@@ -38,3 +67,8 @@
 - **L6** (2026-11-30) Estado final: `Walk`/`Run`/`Jump` con `isHumanMotion=True`; los tres FBX con `avatarSetup: 1` y `humanDescription` generado (889 lineas, igual que `Idle.fbx`); el controller con motion en `Idle` y `Jump` y el blend tree solo con clips humanoides. `Walk.anim.meta` estaba roto (`mainObjectFileID: 0`) y Unity lo regenero.
 - **L7** (2026-11-30) Assessment nativo del rango `486007b..72f3b11`: `risk=medium`, `review_due=false` (`under_budget`) → sin revisión. Push a `origin/feature/taller-final` (`db184c3..72f3b11`); `main` sin tocar.
 - **L8** (2026-11-30) Pendiente del usuario (T10): abrir Unity y confirmar en Play que el personaje se ve completo, que camine animado, que el cristal se recolecte y que el suelo se lea. Es lo único que no se puede verificar sin renderizar.
+- **L9** (2026-12-01) El usuario verificó en Play: **las animaciones de caminar funcionan** y **los cristales se recolectan** (el portal se pone verde). El **HUD no se actualizaba** (quedaba en Puntaje 0 / Cristales 0/5 / Tiempo 00:00). Causa: `HUDController` se suscribía en `OnEnable`, que puede correr antes del `Awake` del `GameManager`, así que `Instance` daba null y la suscripción nunca ocurría — sin suscripción no llegan el puntaje ni los cristales, y el `Update` también salía temprano. Corregido en `237b274` reintentando la suscripción en cada frame.
+- **L10** (2026-12-01) El usuario cerró Unity y al reabrir **desapareció la pestaña "Taller Final"**. Causa: `float.MinHeight` no existe (es `float.MinValue`) en `TallerFinalDiagnostics.cs`, y **un solo error de compilación en `Assets/Editor/` tumba todo el assembly de Editor y con él todos los `[MenuItem]` del proyecto**. Corregido y verificado compilando con el compilador de Unity (`exitcode=0`). Lección: compilar los scripts de Editor antes de pedirle acción al usuario.
+- **L11** (2026-12-01) Las build settings apuntaban a `Assets/Scenes/SampleScene.unity`, que **no existe** en el repo (la escena se renombró a `MainScene` en un commit temprano). El build de la entrega fallaría. Corregido en `a643b2f`.
+- **L12** (2026-12-01) Diagnóstico del suelo ejecutado: el suelo es el Terrain de Andrés (1000×1000 m) y el laberinto no tiene piso propio; el personaje nace 14 cm dentro del terreno. Ver la sección "Diagnóstico del suelo". El usuario decidió **aplazar las correcciones de nivel para mañana** y subirlos primero al remoto.
+- **L13** (2026-12-01) Para leer la consola no hace falta copiarla: `Debug.Log` del Editor queda en `Logs/Editor.log` y se lee desde ahí.
