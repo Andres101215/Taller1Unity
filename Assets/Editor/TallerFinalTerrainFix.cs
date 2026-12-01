@@ -76,7 +76,7 @@ public static class TallerFinalTerrainFix
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             AssetDatabase.Refresh();
 
-            Terrain terrain = Object.FindFirstObjectByType<Terrain>();
+            Terrain terrain = Object.FindAnyObjectByType<Terrain>();
             if (terrain == null)
             {
                 Debug.LogError("[Verify] no terrain in the scene");
@@ -144,7 +144,7 @@ public static class TallerFinalTerrainFix
     /// </summary>
     private static void ReportMazeBounds(List<GameObject> crystals)
     {
-        var walls = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var walls = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include);
         bool any = false;
         Bounds bounds = new Bounds();
         foreach (Collider wall in walls)
@@ -339,7 +339,7 @@ public static class TallerFinalTerrainFix
     private static int FixTerrain()
     {
         int problems = 0;
-        Terrain terrain = Object.FindFirstObjectByType<Terrain>();
+        Terrain terrain = Object.FindAnyObjectByType<Terrain>();
         if (terrain == null || terrain.terrainData == null)
         {
             Debug.LogError("[TallerFinalTerrainFix] no terrain in the scene");
@@ -410,7 +410,7 @@ public static class TallerFinalTerrainFix
 
     private static List<T> FindObjectsOfTypeSafe<T>() where T : Object
     {
-        return new List<T>(Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+        return new List<T>(Object.FindObjectsByType<T>(FindObjectsInactive.Include));
     }
 
     private struct Placement

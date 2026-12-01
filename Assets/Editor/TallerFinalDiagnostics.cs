@@ -18,7 +18,7 @@ public static class TallerFinalDiagnostics
     {
         Debug.Log("[Diag] ===== DIAGNOSTICO DEL SUELO =====");
 
-        PlayerController controller = Object.FindFirstObjectByType<PlayerController>();
+        PlayerController controller = Object.FindAnyObjectByType<PlayerController>();
         if (controller == null)
         {
             Debug.LogError("[Diag] no hay PlayerController en la escena");
@@ -47,7 +47,7 @@ public static class TallerFinalDiagnostics
 
         // Where the model's feet really are.
         float lowest = float.MaxValue;
-        float highest = float.MinHeight;
+        float highest = float.MinValue;
         string lowestName = "<none>";
         foreach (Renderer renderer in player.GetComponentsInChildren<Renderer>(true))
         {
@@ -81,7 +81,7 @@ public static class TallerFinalDiagnostics
         ReportRay("desde la cabeza", player.position + Vector3.up * 1.6f);
 
         // The terrain.
-        Terrain terrain = Object.FindFirstObjectByType<Terrain>();
+        Terrain terrain = Object.FindAnyObjectByType<Terrain>();
         if (terrain == null)
         {
             Debug.Log("[Diag] no hay Terrain en la escena");
@@ -104,7 +104,7 @@ public static class TallerFinalDiagnostics
 
         // Every collider close to the player.
         Debug.Log("[Diag] colliders cerca del player:");
-        Collider[] colliders = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        Collider[] colliders = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include);
         var rows = new List<string>();
         foreach (Collider collider in colliders)
         {
