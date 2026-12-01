@@ -25,18 +25,7 @@ public class HUDController : MonoBehaviour
 
     void OnEnable()
     {
-        game = GameManager.Instance;
-        if (game == null)
-        {
-            return;
-        }
-
-        game.OnScoreChanged += HandleScoreChanged;
-        game.OnCrystalCollected += HandleCrystalCollected;
-        game.OnGameFinished += HandleGameFinished;
-
-        HandleScoreChanged(game.Score);
-        HandleCrystalCollected(game.CrystalsCollected, game.totalCrystals);
+        TrySubscribe();
     }
 
     void OnDisable()
@@ -49,10 +38,18 @@ public class HUDController : MonoBehaviour
         game.OnScoreChanged -= HandleScoreChanged;
         game.OnCrystalCollected -= HandleCrystalCollected;
         game.OnGameFinished -= HandleGameFinished;
+        game = null;
     }
 
     void Update()
     {
+        // Script execution order is not guaranteed, so OnEnable can run before
+        // the GameManager has executed its Awake and set the Instance. When
+        // that happens the HUD would stay frozen at its initial values for the
+        // whole session, because the subscription is the only thing that
+        // refreshes the score and the crystal counter.
+        TrySubscribe();
+
         if (game == null)
         {
             return;
@@ -67,6 +64,34 @@ public class HUDController : MonoBehaviour
         {
             impactsText.text = string.Format(impactsFormat, game.ImpactCount);
         }
+    }
+
+    /// <summary>
+    /// Subscribes to the GameManager events as soon as the instance exists.
+    /// Safe to call every frame: it does nothing when already subscribed.
+    /// </summary>
+    void TrySubscribe()
+    {
+        GameManager instance = GameManager.Instance;
+        if (instance == null || instance == game)
+        {
+            return;
+        }
+
+        if (game != null)
+        {
+            game.OnScoreChanged -= HandleScoreChanged;
+            game.OnCrystalCollected -= HandleCrystalCollected;
+            game.OnGameFinished -= HandleGameFinished;
+        }
+
+        game = instance;
+        game.OnScoreChanged += HandleScoreChanged;
+        game.OnCrystalCollected += HandleCrystalCollected;
+        game.OnGameFinished += HandleGameFinished;
+
+        HandleScoreChanged(game.Score);
+        HandleCrystalCollected(game.CrystalsCollected, game.totalCrystals);
     }
 
     void HandleScoreChanged(int score)
